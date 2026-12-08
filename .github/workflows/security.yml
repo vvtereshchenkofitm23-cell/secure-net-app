@@ -1,0 +1,62 @@
+name: security-ci
+
+# Автоматичний запуск при кожній зміні серверної частини, залежностей, тестів або самого workflow
+on:
+  push:
+    paths: ["server/**", "requirements.txt", "tests/**", "tools/**", ".github/workflows/**"]
+  pull_request:
+    paths: ["server/**", "requirements.txt", "tests/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Функціональні тести безпеки (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -v --junitxml=reports/pytest.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pytest-report, path: reports/ }
+
+  sast:
+    name: Статичний аналіз (Bandit) і пошук вразливостей (security_scan)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install bandit==1.9.4
+      - name: Bandit (зупиняє збірку на рівні MEDIUM і вище)
+        run: |
+          mkdir -p reports
+          bandit -r server client tools -f json -o reports/bandit.json || true
+          bandit -r server client tools -ll -ii
+      - name: Власний сканер (секрети, вимкнений TLS, alg=none, виклики оболонки, ключі в репозиторії)
+        run: python tools/security_scan.py --json reports/security_scan.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: sast-reports, path: reports/ }
+
+  deps:
+    name: Вразливості залежностей (pip-audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pip-audit==2.10.1
+      - name: pip-audit
+        run: |
+          set -o pipefail
+          mkdir -p reports
+          pip-audit -r requirements.txt --desc on 2>&1 | tee reports/pip-audit.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pip-audit-report, path: reports/ }

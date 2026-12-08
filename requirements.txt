@@ -1,0 +1,13 @@
+# сервер
+fastapi==0.165.2
+uvicorn==0.54.0
+bcrypt==5.1.0
+PyJWT==2.15.0
+cryptography==50.0.1
+pyotp==2.12.4
+# клієнт
+requests==2.34.2
+qrcode==8.2
+# тести
+pytest==9.1.1
+httpx==0.29.0

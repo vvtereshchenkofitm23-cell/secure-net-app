@@ -1,0 +1,19 @@
+# Тестова інфраструктура: три вузли в окремій мережі 10.57.0.0/24
+#   docker compose up -d --build
+#   docker compose exec -u valentyn srv python scripts/gencerts.py --san-ip 10.57.0.10 --san-dns srv
+#   docker compose exec -u valentyn srv python -m server.run
+#   docker compose exec -u valentyn cli python client/client.py tls-info
+x-node: &node
+  build: { context: ., dockerfile: docker/Dockerfile }
+  volumes: [".:/app"]
+  cap_add: [NET_ADMIN, NET_RAW]
+services:
+  srv: { <<: *node, hostname: srv, networks: { secnet: { ipv4_address: 10.57.0.10 } } }
+  # клієнти отримують лише код клієнта та публічний ca.crt (ключі сервера їм недоступні)
+  cli: { <<: *node, hostname: cli, volumes: ["./client:/app/client:ro", "./tools:/app/tools:ro"],
+         environment: { SNA_CA: /home/valentyn/ca.crt }, networks: { secnet: { ipv4_address: 10.57.0.20 } } }
+  atk: { <<: *node, hostname: atk, volumes: ["./client:/app/client:ro", "./tools:/app/tools:ro"],
+         environment: { SNA_CA: /home/valentyn/ca.crt }, networks: { secnet: { ipv4_address: 10.57.0.66 } } }
+networks:
+  secnet:
+    ipam: { config: [{ subnet: 10.57.0.0/24, gateway: 10.57.0.1 }] }
